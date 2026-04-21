@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+.pytest_cache/
+.mypy_cache/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment
+.env
+*.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Docker volumes
+infra/docker/tmp/
+
+# Models cache (large, re-downloaded at build)
+.cache/
+models/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+celery*.log
+
+# Temp upload files
+backend/tmp/
+
+# Zip archives
+*.zip
+
+# ML model binaries
+*.bin
+*.safetensors
+*.pt
+*.pth
+
+# HTML reports
+*.html

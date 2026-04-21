@@ -1,0 +1,82 @@
+services:
+
+  # ── FastAPI Backend ──────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.optimized
+    image: myapp-backend:v1.0-optimized
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://raguser:ragpass@host.docker.internal:5432/ragdb
+      REDIS_URL: redis://host.docker.internal:6379/0
+      CELERY_BROKER_URL: redis://host.docker.internal:6379/1
+      ELASTICSEARCH_URL: http://host.docker.internal:9200
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-in-production}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DEFAULT_LLM: ${DEFAULT_LLM:-gpt-4o}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-large-en-v1.5}
+      RERANKER_MODEL: ${RERANKER_MODEL:-cross-encoder/ms-marco-MiniLM-L-6-v2}
+      CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.7}
+      HYBRID_ALPHA: ${HYBRID_ALPHA:-0.7}
+    volumes:
+      - model-cache:/root/.cache/huggingface   # persists models across restarts
+      - ./tmp:/tmp/uploads
+      - .:/app                                  # live reload — source changes reflected without rebuild
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # ── Celery Worker ────────────────────────────────────────────────
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.optimized
+    image: myapp-backend:v1.0-optimized
+    command: celery -A app.services.ingestion.celery_app worker --loglevel=info --concurrency=4
+    environment:
+      DATABASE_URL: postgresql+asyncpg://raguser:ragpass@host.docker.internal:5432/ragdb
+      REDIS_URL: redis://host.docker.internal:6379/0
+      CELERY_BROKER_URL: redis://host.docker.internal:6379/1
+      ELASTICSEARCH_URL: http://host.docker.internal:9200
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-in-production}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DEFAULT_LLM: ${DEFAULT_LLM:-gpt-4o}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-large-en-v1.5}
+      RERANKER_MODEL: ${RERANKER_MODEL:-cross-encoder/ms-marco-MiniLM-L-6-v2}
+      CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.7}
+      HYBRID_ALPHA: ${HYBRID_ALPHA:-0.7}
+    volumes:
+      - model-cache:/root/.cache/huggingface
+      - ./tmp:/tmp/uploads
+      - .:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # ── Celery Flower (monitoring) ───────────────────────────────────
+  flower:
+    build:
+      context: .
+      dockerfile: Dockerfile.optimized
+    image: myapp-backend:v1.0-optimized
+    command: celery -A app.services.ingestion.celery_app flower --port=5555
+    environment:
+      DATABASE_URL: postgresql+asyncpg://raguser:ragpass@host.docker.internal:5432/ragdb
+      REDIS_URL: redis://host.docker.internal:6379/0
+      CELERY_BROKER_URL: redis://host.docker.internal:6379/1
+      ELASTICSEARCH_URL: http://host.docker.internal:9200
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-in-production}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "5555:5555"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  model-cache:        # HuggingFace models — shared by api and worker

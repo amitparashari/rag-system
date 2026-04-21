@@ -1,0 +1,50 @@
+# ── Stage 1: Builder ────────────────────────────────────────────────────────
+# Install all dependencies in a separate stage so build tools don't
+# end up in the final image.
+FROM python:3.12-slim AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements.optimized.txt .
+
+# CPU-only PyTorch first (~500MB vs ~2.5GB for full build)
+RUN pip install --no-cache-dir torch==2.11.0 \
+    --index-url https://download.pytorch.org/whl/cpu
+
+# Install remaining deps (excluding torch — already installed)
+RUN pip install --no-cache-dir -r requirements.optimized.txt
+
+
+# ── Stage 2: Runtime ─────────────────────────────────────────────────────────
+# Copy only installed packages from builder — no gcc, no build cache
+FROM python:3.12-slim AS runtime
+
+# Only runtime system deps (no gcc, no dev headers)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tesseract-ocr \
+    tesseract-ocr-eng \
+    poppler-utils \
+    libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy installed Python packages from builder stage
+COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+
+# Copy application code
+COPY . .
+
+# Models are NOT baked in — they are downloaded on first use and
+# cached via a mounted volume: -v model-cache:/root/.cache/huggingface
+# This keeps the image small and models reusable across rebuilds.
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
